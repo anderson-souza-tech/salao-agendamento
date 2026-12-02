@@ -4,7 +4,7 @@ Site de agendamento de um salão de beleza: o cliente escolhe serviço, profissi
 
 - Requisitos, regras e critérios de aceite: [SPEC.md](SPEC.md). Ela manda; em caso de dúvida, consulte-a.
 - Plano e andamento das tarefas: [tasks/plan.md](tasks/plan.md) e [tasks/todo.md](tasks/todo.md).
-- Mercado Pago: [docs/mercado-pago.md](docs/mercado-pago.md). Publicação (Hostinger): [docs/deploy.md](docs/deploy.md).
+- Mercado Pago: [docs/mercado-pago.md](docs/mercado-pago.md). Publicação: [docs/deploy.md](docs/deploy.md) e, com Docker, [docs/docker.md](docs/docker.md).
 
 ## Stack
 
@@ -86,4 +86,4 @@ e2e/                 Playwright + axe, tela de 360 px
 ## Hooks deste projeto (`.claude/settings.json`)
 
 - Depois de editar `.ts`, `.tsx`, `.js` ou `.mjs`, o ESLint roda no arquivo; avisos aparecem como erro para corrigir.
-- Edições são bloqueadas em `.env*` (exceto `.env.example`), `package-lock.json`, `src/generated/` e migrações já existentes em `prisma/migrations/`. Para mudar o banco, crie uma migração nova com `npx prisma migrate dev`.
+- Edições são bloqueadas em `.env*` (exceto os `.example`), `package-lock.json`, `src/generated/` e migrações já existentes em `prisma/migrations/`. Para mudar o banco, crie uma migração nova com `npx prisma migrate dev`.

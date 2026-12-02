@@ -2,6 +2,8 @@
 
 Status: **não executado.** Nenhuma etapa foi testada em servidor real.
 
+Com Docker (VPS): [docker.md](docker.md). Os itens 1, 3 e 5 valem igual; os comandos dos itens 4, 6 e 7 mudam.
+
 ## 1. Bloqueios: não publicar sem
 
 - [ ] Orientação jurídica sobre o art. 49 do CDC e a regra de 24h

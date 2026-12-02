@@ -1,0 +1,90 @@
+# Homologação e produção com Docker (VPS). Desenvolvimento continua no docker-compose.yml (só o MySQL).
+# Uso: cp .env.docker.example .env.docker  →  editar  →
+#      docker compose -f compose.vps.yml --env-file .env.docker up -d --build
+# Atrás do Traefik: acrescente -f compose.traefik.yml (veja docs/docker.md).
+name: salao
+
+x-app-env: &app-env
+  DATABASE_URL: mysql://salao:${DB_PASSWORD:?Defina DB_PASSWORD}@db:3306/salao
+  APP_URL: ${APP_URL:?Defina APP_URL}
+  PAYMENTS_MODE: ${PAYMENTS_MODE:?Defina PAYMENTS_MODE}
+  MP_ACCESS_TOKEN: ${MP_ACCESS_TOKEN:-}
+  MP_WEBHOOK_SECRET: ${MP_WEBHOOK_SECRET:?Defina MP_WEBHOOK_SECRET}
+  MAIL_MODE: ${MAIL_MODE:?Defina MAIL_MODE}
+  SMTP_URL: ${SMTP_URL:-}
+  MAIL_FROM: ${MAIL_FROM:-}
+
+x-hardening: &hardening
+  security_opt: ['no-new-privileges:true']
+  cap_drop: [ALL]
+
+services:
+  db:
+    image: mariadb:11.4
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: salao
+      MARIADB_USER: salao
+      MARIADB_PASSWORD: ${DB_PASSWORD:?Defina DB_PASSWORD}
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?Defina DB_ROOT_PASSWORD}
+    volumes:
+      - dados:/var/lib/mysql
+    healthcheck:
+      test: ['CMD', 'healthcheck.sh', '--connect', '--innodb_initialized']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [interna]
+
+  # Aplica as migrações e termina. O site só sobe depois dela.
+  migrate:
+    build: { context: ., target: tools }
+    image: salao-tools
+    command: ['npx', 'prisma', 'migrate', 'deploy']
+    # Só o banco: a migração não precisa das credenciais do Mercado Pago nem do e-mail.
+    environment:
+      DATABASE_URL: mysql://salao:${DB_PASSWORD:?Defina DB_PASSWORD}@db:3306/salao
+    depends_on:
+      db: { condition: service_healthy }
+    restart: 'no'
+    <<: *hardening
+    networks: [interna]
+
+  app:
+    build:
+      context: .
+      target: app
+      args:
+        APP_URL: ${APP_URL:?Defina APP_URL}
+    image: salao-app
+    restart: unless-stopped
+    environment: *app-env
+    # Só na própria máquina: o acesso de fora passa pelo proxy (Traefik) ou por túnel SSH.
+    ports:
+      - '127.0.0.1:${APP_PORT:-3000}:3000'
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    <<: *hardening
+    # "saida" para o Mercado Pago e o SMTP; "interna" para o banco.
+    networks: [saida, interna]
+
+  # Tarefa periódica: pagamentos, reconciliação, reservas vencidas, lembretes, limpeza e fila de e-mails.
+  jobs:
+    build: { context: ., target: tools }
+    image: salao-tools
+    command: ['sh', '-c', 'while :; do node_modules/.bin/tsx src/jobs/run.ts; sleep 60; done']
+    restart: unless-stopped
+    environment: *app-env
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    <<: *hardening
+    networks: [saida, interna]
+
+networks:
+  saida:
+  # Sem acesso à internet nem porta publicada: só o banco e quem fala com ele.
+  interna:
+    internal: true
+
+volumes:
+  dados:

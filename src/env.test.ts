@@ -41,6 +41,12 @@ describe('parseEnv', () => {
   it('requires server and sender to send real e-mails', () => {
     expect(() => parseEnv({ ...valid, MAIL_MODE: 'smtp' })).toThrow(/SMTP_URL, MAIL_FROM/);
   });
+  it('treats empty optional variables as absent (SMTP_URL= in .env or compose)', () => {
+    expect(parseEnv({ ...valid, SMTP_URL: '', MAIL_FROM: '', MP_ACCESS_TOKEN: '' })).toEqual(valid);
+  });
+  it('still requires the server when it is empty in smtp mode', () => {
+    expect(() => parseEnv({ ...valid, MAIL_MODE: 'smtp', SMTP_URL: '', MAIL_FROM: 'a@b' })).toThrow(/SMTP_URL/);
+  });
   it('requires a webhook secret', () => {
     expect(() => parseEnv({ ...valid, MP_WEBHOOK_SECRET: '' })).toThrow(/MP_WEBHOOK_SECRET/);
   });

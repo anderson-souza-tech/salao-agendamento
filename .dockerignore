@@ -1,0 +1,24 @@
+# Nunca na imagem: segredos, histórico e o que é gerado ou só serve para desenvolvimento.
+.env
+.env.*
+!.env.example
+.git
+.claude
+.mcp.json
+node_modules
+.next
+coverage
+test-results
+playwright-report
+.mail
+src/generated
+*.tsbuildinfo
+next-env.d.ts
+docs
+tasks
+e2e
+tests
+Dockerfile
+.dockerignore
+compose*.yml
+docker-compose.yml
