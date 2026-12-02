@@ -8,7 +8,7 @@ Site de agendamento de um salão de beleza: o cliente escolhe serviço, profissi
 
 ## Stack
 
-Next.js 16 (App Router) + React 19, TypeScript estrito, Tailwind 4, Prisma 7 com MySQL 8 (adaptador MariaDB), Zod 4, Luxon, Nodemailer, Mercado Pago SDK. Node 24+. As versões são recentes: confira a documentação atual antes de usar uma API de memória.
+Next.js 16 (App Router) + React 19, TypeScript estrito, Tailwind 4, Prisma 7 com MySQL 8 (adaptador MariaDB), Zod 4, Luxon, Nodemailer, Mercado Pago SDK. Node 24+. As versões são recentes: antes de usar uma API de memória, consulte a documentação atual pelo MCP **context7** (configurado em `.mcp.json`).
 
 ## Ambiente local
 
@@ -69,6 +69,7 @@ e2e/                 Playwright + axe, tela de 360 px
 - Usar chave de idempotência ao criar pagamento e reembolso.
 - Guardar só hash de token (≥ 128 bits) e de senha (Argon2id).
 - Rodar `/verificar` (lint, tipos e testes) antes de cada commit.
+- Pedir revisão ao subagente **security-reviewer** antes de commit ou PR que toque em pagamento, webhook, reembolso, painel, tokens, limite de tentativas, `prisma/` ou `src/proxy.ts`, e antes de publicar.
 
 **Perguntar antes**
 - Mudar o esquema do banco depois da primeira publicação.
