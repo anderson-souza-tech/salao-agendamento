@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assertTransition, canTransition, isRefundable, STATUSES, type Status } from './booking';
+import { assertTransition, canTransition, isManageLinkValid, isRefundable, STATUSES, type Status } from './booking';
 
 const ALLOWED: [Status, Status][] = [
   ['RESERVED', 'CONFIRMED'],
@@ -32,4 +32,14 @@ describe('isRefundable', () => {
   it('refuses 23h59min59s', () => expect(isRefundable(start, before(DAY - 1000))).toBe(false));
   it('refuses one millisecond less than 24h', () => expect(isRefundable(start, before(DAY - 1))).toBe(false));
   it('refuses after the start', () => expect(isRefundable(start, before(-1))).toBe(false));
+});
+
+describe('isManageLinkValid', () => {
+  const end = new Date('2026-12-10T14:00:00Z');
+  const after = (ms: number) => new Date(end.getTime() + ms);
+  const DAY = 24 * 60 * 60 * 1000;
+
+  it('accepts before the booking', () => expect(isManageLinkValid(end, after(-30 * DAY))).toBe(true));
+  it('accepts exactly 7 days after the end', () => expect(isManageLinkValid(end, after(7 * DAY))).toBe(true));
+  it('refuses one millisecond later', () => expect(isManageLinkValid(end, after(7 * DAY + 1))).toBe(false));
 });

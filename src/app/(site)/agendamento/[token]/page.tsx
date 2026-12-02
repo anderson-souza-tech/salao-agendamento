@@ -23,10 +23,10 @@ function paymentLabel(status: PaymentStatus | undefined): string {
 
 export default async function Manage({ params, searchParams }: PageProps<'/agendamento/[token]'>) {
   const { token } = await params;
-  const booking = await findByToken(getDb(), token);
+  const now = new Date();
+  const booking = await findByToken(getDb(), token, now);
   if (!booking) notFound();
 
-  const now = new Date();
   const isUpcoming = booking.status === 'CONFIRMED' && booking.startsAt > now;
   const notice = NOTICE[String((await searchParams).aviso)];
   const rows = [

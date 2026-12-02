@@ -15,7 +15,7 @@ export default async function Reschedule({ params, searchParams }: PageProps<'/a
   const { token } = await params;
   const query = await searchParams;
   const db = getDb();
-  const booking = await findByToken(db, token);
+  const booking = await findByToken(db, token, new Date());
   if (!booking) notFound();
   const now = new Date();
   const base = `/agendamento/${token}`;

@@ -13,7 +13,7 @@ import { SlotUnavailableError } from '@/services/reserve';
 /** Cada ação confere o token de novo: ela pode ser chamada sem passar pela página. */
 async function authorize(form: FormData) {
   const token = String(form.get('token'));
-  const booking = await findByToken(getDb(), token);
+  const booking = await findByToken(getDb(), token, new Date());
   if (!booking) notFound();
   return { base: `/agendamento/${token}`, bookingId: booking.id };
 }

@@ -113,13 +113,15 @@ describe('settlePayment: confirmation', () => {
     ['amount below', { amountCents: 7999 }],
     ['amount above', { amountCents: 8001 }],
     ['currency', { currency: 'USD' }],
-  ])('does not confirm a divergent %s and alerts once', async (_name, over) => {
+  ])('does not confirm a divergent %s, alerts once and queues one refund', async (_name, over) => {
     const { id } = await paid(over);
     await settle();
     await settle();
     expect(await statusOf(id)).toBe('RESERVED');
     expect(await db.alert.findMany()).toMatchObject([{ kind: 'payment.mismatch' }]);
     expect(await outbox('email.confirmation')).toHaveLength(0);
+    expect(await outbox('refund')).toMatchObject([{ payload: { providerId: '500' } }]);
+    expect(await paymentOf(id)).toMatchObject({ status: 'PENDING', providerId: null });
   });
   it.each(['', 'lixo', '00000000-0000-4000-8000-000000000000'])('alerts on the unknown reference "%s"', async (reference) => {
     const { id } = await paid({ reference });

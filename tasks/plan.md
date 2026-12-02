@@ -119,7 +119,7 @@ Há um checkpoint com sua revisão ao fim de cada fase.
 ## Desvios registrados na Fase 5
 
 - Os formulários de cadastro do painel precisam de JavaScript para mostrar erros sem perder o que foi digitado; o site do cliente continua funcionando sem ele.
-- Login: 5 tentativas por e-mail e 20 por endereço a cada 15 min. Quem souber o e-mail pode bloquear o acesso por esse período.
+- Login: 5 tentativas por e-mail no mesmo endereço, 20 por endereço e 50 por e-mail somando todos os endereços, a cada 15 min. Para bloquear o acesso de quem sabe a senha, um atacante precisa de ao menos 10 endereços (revisão de segurança de 2026-12-02).
 - O endereço do visitante é o último de `X-Forwarded-For`: conferir na hospedagem real (Tarefa 24).
 - Alerta "resolvido" apenas some da lista; não altera pagamento nem agendamento.
 - Sessões e tentativas antigas não são apagadas: incluir limpeza na Tarefa 22.

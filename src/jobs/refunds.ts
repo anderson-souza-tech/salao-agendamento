@@ -13,7 +13,9 @@ export async function executeRefund(db: PrismaClient, gateway: PaymentGateway, i
   if (found.status !== 'refunded') await gateway.refund(providerId, item.dedupeKey);
 
   await db.payment.updateMany({ where: { id: paymentId, providerId }, data: { status: 'REFUNDED' } });
-  await db.alert.updateMany({ where: { dedupeKey: alertKey(providerId) }, data: { resolvedAt: now } });
+  // Devolvido: nada mais a fazer sobre a falha anterior nem sobre o valor divergente.
+  const resolved = [alertKey(providerId), `payment.mismatch:${providerId}`];
+  await db.alert.updateMany({ where: { dedupeKey: { in: resolved }, resolvedAt: null }, data: { resolvedAt: now } });
 }
 
 export async function recordRefundFailure(db: PrismaClient, item: Outbox): Promise<void> {
