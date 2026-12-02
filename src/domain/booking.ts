@@ -23,3 +23,10 @@ const REFUND_WINDOW_MS = 24 * 60 * 60 * 1000;
 export function isRefundable(startsAt: Date, now: Date): boolean {
   return startsAt.getTime() - now.getTime() >= REFUND_WINDOW_MS;
 }
+
+/** O link de gerenciamento vale até 7 dias depois do fim do horário; remarcar estende o prazo. */
+export const MANAGE_LINK_GRACE_MS = 7 * 24 * 60 * 60 * 1000;
+
+export function isManageLinkValid(endsAt: Date, now: Date): boolean {
+  return now.getTime() - endsAt.getTime() <= MANAGE_LINK_GRACE_MS;
+}

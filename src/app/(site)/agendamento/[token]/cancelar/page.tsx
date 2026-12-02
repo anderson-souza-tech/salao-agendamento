@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic';
 
 export default async function Cancel({ params, searchParams }: PageProps<'/agendamento/[token]/cancelar'>) {
   const { token } = await params;
-  const booking = await findByToken(getDb(), token);
+  const booking = await findByToken(getDb(), token, new Date());
   if (!booking) notFound();
   const now = new Date();
   if (booking.status !== 'CONFIRMED' || booking.startsAt <= now) redirect(`/agendamento/${token}`);

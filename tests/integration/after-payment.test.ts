@@ -148,7 +148,7 @@ describe('manage token', () => {
     const first = await confirmed();
     const second = await confirmed(at('2026-12-07T14:00'));
     await run();
-    const ids = await Promise.all(sent.map(async (mail) => (await findByToken(db, tokenIn(mail)))?.id));
+    const ids = await Promise.all(sent.map(async (mail) => (await findByToken(db, tokenIn(mail), NOW))?.id));
     expect(ids.sort()).toEqual([first, second].sort());
   });
   it('has at least 128 random bits and only its hash is stored', async () => {
@@ -173,18 +173,35 @@ describe('manage token', () => {
     await runOutbox(db, { mailer: flaky, gateway, appUrl: APP }, NOW);
     failMail = false;
     await run(later(10));
-    expect(await findByToken(db, tokenIn(delivered[0]!))).not.toBeNull();
-    expect(await findByToken(db, tokenIn(sent[0]!))).not.toBeNull();
+    expect(await findByToken(db, tokenIn(delivered[0]!), NOW)).not.toBeNull();
+    expect(await findByToken(db, tokenIn(sent[0]!), NOW)).not.toBeNull();
   });
   it.each(['', 'abc', 'a'.repeat(43), "' OR 1=1 --", '../../etc'])('refuses "%s"', async (token) => {
     await confirmed();
     await run();
-    expect(await findByToken(db, token)).toBeNull();
+    expect(await findByToken(db, token, NOW)).toBeNull();
+  });
+  it('expires 7 days after the end of the booking', async () => {
+    await confirmed();
+    await run();
+    const token = tokenIn(sent[0]!);
+    const end = START.getTime() + 60 * 60_000;
+    expect(await findByToken(db, token, new Date(end + 7 * DAY))).not.toBeNull();
+    expect(await findByToken(db, token, new Date(end + 7 * DAY + 1))).toBeNull();
+  });
+  it('follows the new time after a reschedule', async () => {
+    const id = await confirmed();
+    await run();
+    const token = tokenIn(sent[0]!);
+    const moved = at('2026-12-14T10:00');
+    await reschedule(db, { bookingId: id, startsAt: moved, now: NOW });
+    expect(await findByToken(db, token, new Date(START.getTime() + 8 * DAY))).not.toBeNull();
+    expect(await findByToken(db, token, new Date(moved.getTime() + 60 * 60_000 + 7 * DAY + 1))).toBeNull();
   });
   it('does not accept the hash in place of the token', async () => {
     await confirmed();
     await run();
-    expect(await findByToken(db, (await db.manageToken.findFirstOrThrow()).hash)).toBeNull();
+    expect(await findByToken(db, (await db.manageToken.findFirstOrThrow()).hash, NOW)).toBeNull();
   });
 });
 

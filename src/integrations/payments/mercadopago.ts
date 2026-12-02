@@ -6,7 +6,9 @@ import type { CheckoutInput, PaymentGateway, ProviderPayment } from './types';
 const API = 'https://api.mercadopago.com';
 const TIMEOUT_MS = 10_000;
 
-const preferenceSchema = z.object({ id: z.string(), init_point: z.url() });
+// O endereço vai direto para o navegador do cliente: só HTTPS e domínio do Mercado Pago.
+const checkoutUrl = z.url({ protocol: /^https$/, hostname: /^([a-z0-9-]+\.)*mercadopago\.com(\.br)?$/ });
+const preferenceSchema = z.object({ id: z.string(), init_point: checkoutUrl });
 const refundSchema = z.object({ id: z.coerce.string() });
 const paymentSchema = z.object({
   id: z.coerce.string(),
