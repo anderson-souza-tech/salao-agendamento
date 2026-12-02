@@ -317,6 +317,36 @@ describe('refund execution', () => {
     expect(gateway.refunds.size).toBe(0);
     expect((await bookingOf(id)).payment?.status).toBe('REFUND_FAILED');
   });
+  it('returns a divergent payment, resolves its alert and still accepts the right one', async () => {
+    const { id } = await book();
+    await startPayment(db, gateway, { bookingId: id, appUrl: APP, now: NOW });
+    const payment = await db.payment.findUniqueOrThrow({ where: { bookingId: id } });
+    gateway.put({ providerId: '700', reference: payment.id, status: 'approved', amountCents: 7999, currency: 'BRL' });
+    await settlePayment(db, gateway, '700', NOW);
+    await run();
+    expect((await gateway.getPayment('700'))?.status).toBe('refunded');
+    // O provedor também avisa da devolução: isso não pode fechar o nosso pagamento.
+    await settlePayment(db, gateway, '700', NOW);
+    expect(await bookingOf(id)).toMatchObject({ status: 'RESERVED', payment: { status: 'PENDING', providerId: null } });
+    expect(await db.alert.findMany({ where: { resolvedAt: null } })).toHaveLength(0);
+
+    gateway.put({ providerId: '701', reference: payment.id, status: 'approved', amountCents: 8000, currency: 'BRL' });
+    await settlePayment(db, gateway, '701', NOW);
+    expect(await bookingOf(id)).toMatchObject({ status: 'CONFIRMED', payment: { status: 'APPROVED', providerId: '701' } });
+  });
+  it('keeps the divergence alert open while the refund fails', async () => {
+    const { id } = await book();
+    await startPayment(db, gateway, { bookingId: id, appUrl: APP, now: NOW });
+    const payment = await db.payment.findUniqueOrThrow({ where: { bookingId: id } });
+    gateway.put({ providerId: '700', reference: payment.id, status: 'approved', amountCents: 7999, currency: 'BRL' });
+    await settlePayment(db, gateway, '700', NOW);
+    gateway.refund = async () => {
+      throw new Error('sem saldo');
+    };
+    await run();
+    const open = await db.alert.findMany({ where: { resolvedAt: null }, orderBy: { kind: 'asc' } });
+    expect(open.map((alert) => alert.kind)).toEqual(['payment.mismatch', 'refund.failed']);
+  });
   it('returning a duplicate payment keeps the valid one', async () => {
     const id = await confirmed();
     const payment = (await bookingOf(id)).payment!;
