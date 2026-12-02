@@ -6,8 +6,11 @@ import { inTransaction } from './transaction';
 const MINUTE_MS = 60_000;
 export const SESSION_MS = 12 * 60 * MINUTE_MS;
 const WINDOW_MS = 15 * MINUTE_MS;
-const MAX_PER_EMAIL = 5;
+// Por e-mail no mesmo endereço: um atacante em um só endereço não trava o acesso de quem está em outro.
+const MAX_PER_EMAIL_AND_IP = 5;
 const MAX_PER_IP = 20;
+// Teto por e-mail somando todos os endereços, contra ataque vindo de muitos endereços.
+const MAX_PER_EMAIL = 50;
 const MIN_PASSWORD = 12;
 
 export class WeakPasswordError extends Error {
@@ -50,7 +53,8 @@ export async function login(db: PrismaClient, { email: rawEmail, password, ip, n
 
   const token = randomBytes(32).toString('base64url');
   await db.adminSession.create({ data: { hash: hashOf(token), userId: user.id, expiresAt: new Date(now.getTime() + SESSION_MS) } });
-  await db.loginAttempt.deleteMany({ where: { email } });
+  // Só as falhas deste endereço: entrar não deve liberar quem tenta de outro.
+  await db.loginAttempt.deleteMany({ where: { email, ip } });
   return { ok: true, token };
 }
 
@@ -59,9 +63,10 @@ function countAttempt(db: PrismaClient, email: string, ip: string, now: Date): P
   return inTransaction(db, async (tx) => {
     // Uma contagem por vez. Só a contagem: a conferência da senha, que é lenta, fica fora da trava.
     await tx.$queryRaw`SELECT id FROM AdminUser ORDER BY id LIMIT 1 FOR UPDATE`;
-    const byEmail = await tx.loginAttempt.count({ where: { email, at: { gt: since } } });
+    const byEmailAndIp = await tx.loginAttempt.count({ where: { email, ip, at: { gt: since } } });
     const byIp = await tx.loginAttempt.count({ where: { ip, at: { gt: since } } });
-    if (byEmail >= MAX_PER_EMAIL || byIp >= MAX_PER_IP) return false;
+    const byEmail = await tx.loginAttempt.count({ where: { email, at: { gt: since } } });
+    if (byEmailAndIp >= MAX_PER_EMAIL_AND_IP || byIp >= MAX_PER_IP || byEmail >= MAX_PER_EMAIL) return false;
     await tx.loginAttempt.create({ data: { email, ip, at: now } });
     return true;
   });

@@ -90,8 +90,23 @@ describe('login', () => {
     await enter();
     expect(await findSession(db, token, NOW)).toBeNull();
   });
-  it('blocks the e-mail after 5 failures, even with the right password, and frees it in 15 minutes', async () => {
-    for (let i = 0; i < 5; i++) await enter({ password: 'errada', ip: `10.0.1.${i}` });
+  it('blocks the e-mail on an address after 5 failures, even with the right password, and frees it in 15 minutes', async () => {
+    for (let i = 0; i < 5; i++) await enter({ password: 'errada' });
+    expect(await enter()).toEqual({ ok: false, reason: 'blocked' });
+    expect(await enter({ now: later(15) })).toMatchObject({ ok: true });
+  });
+  it('an attacker on one address does not lock the owner out of another', async () => {
+    for (let i = 0; i < 5; i++) await enter({ password: 'errada', ip: '203.0.113.9' });
+    expect(await enter({ ip: '203.0.113.9' })).toEqual({ ok: false, reason: 'blocked' });
+    expect(await enter({ ip: '10.0.0.2' })).toMatchObject({ ok: true });
+  });
+  it('entering from another address does not free the attacker', async () => {
+    for (let i = 0; i < 5; i++) await enter({ password: 'errada', ip: '203.0.113.9' });
+    expect(await enter({ ip: '10.0.0.2' })).toMatchObject({ ok: true });
+    expect(await enter({ password: 'errada', ip: '203.0.113.9' })).toEqual({ ok: false, reason: 'blocked' });
+  });
+  it('blocks the e-mail everywhere after 50 failures from many addresses, and frees it in 15 minutes', async () => {
+    for (let i = 0; i < 50; i++) await enter({ password: 'errada', ip: `10.0.1.${Math.floor(i / 5)}` });
     expect(await enter({ ip: '10.0.2.1' })).toEqual({ ok: false, reason: 'blocked' });
     expect(await enter({ ip: '10.0.2.1', now: later(15) })).toMatchObject({ ok: true });
   });
