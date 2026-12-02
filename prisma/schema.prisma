@@ -1,0 +1,221 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+model Category {
+  id       Int       @id @default(autoincrement())
+  name     String    @unique
+  position Int       @default(0)
+  services Service[]
+}
+
+model Service {
+  id            Int                   @id @default(autoincrement())
+  categoryId    Int
+  name          String
+  description   String                @db.Text
+  durationMin   Int
+  priceCents    Int
+  active        Boolean               @default(true)
+  category      Category              @relation(fields: [categoryId], references: [id])
+  professionals ProfessionalService[]
+  bookings      Booking[]
+}
+
+model Professional {
+  id       Int                   @id @default(autoincrement())
+  name     String
+  active   Boolean               @default(true)
+  services ProfessionalService[]
+  shifts   Shift[]
+  timeOffs TimeOff[]
+  bookings Booking[]
+  blocks   BookingBlock[]
+}
+
+model ProfessionalService {
+  professionalId Int
+  serviceId      Int
+  professional   Professional @relation(fields: [professionalId], references: [id])
+  service        Service      @relation(fields: [serviceId], references: [id])
+
+  @@id([professionalId, serviceId])
+}
+
+/// weekday: 0 = domingo. Minutos desde a meia-noite local.
+model Shift {
+  id             Int          @id @default(autoincrement())
+  professionalId Int
+  weekday        Int
+  startMin       Int
+  endMin         Int
+  professional   Professional @relation(fields: [professionalId], references: [id])
+
+  @@index([professionalId, weekday])
+}
+
+model TimeOff {
+  id             Int          @id @default(autoincrement())
+  professionalId Int
+  startsAt       DateTime     @db.DateTime(0)
+  endsAt         DateTime     @db.DateTime(0)
+  reason         String?
+  professional   Professional @relation(fields: [professionalId], references: [id])
+
+  @@index([professionalId, startsAt])
+}
+
+enum BookingStatus {
+  RESERVED
+  CONFIRMED
+  EXPIRED
+  CANCELED
+  COMPLETED
+  NO_SHOW
+}
+
+/// Preço e duração são copiados do serviço no momento da reserva.
+model Booking {
+  id               String         @id @default(uuid()) @db.Char(36)
+  serviceId        Int
+  professionalId   Int
+  status           BookingStatus  @default(RESERVED)
+  startsAt         DateTime       @db.DateTime(0)
+  endsAt           DateTime       @db.DateTime(0)
+  holdExpiresAt    DateTime       @db.DateTime(3)
+  priceCents       Int
+  customerName     String
+  customerPhone    String         @db.VarChar(20)
+  customerEmail    String
+  policyVersion    String         @db.VarChar(20)
+  policyAcceptedAt DateTime       @db.DateTime(3)
+  /// Quando o cliente escolheu este horário: na reserva ou na última remarcação.
+  slotChosenAt     DateTime       @default(now()) @db.DateTime(3)
+  createdAt        DateTime       @default(now()) @db.DateTime(3)
+  service          Service        @relation(fields: [serviceId], references: [id])
+  professional     Professional   @relation(fields: [professionalId], references: [id])
+  blocks           BookingBlock[]
+  payment          Payment?
+  manageTokens     ManageToken[]
+
+  @@index([professionalId, startsAt])
+  @@index([status, holdExpiresAt])
+}
+
+/// A chave primária é a garantia contra dupla venda: um profissional, um bloco de 15 min, uma linha.
+model BookingBlock {
+  professionalId Int
+  startsAt       DateTime     @db.DateTime(0)
+  bookingId      String       @db.Char(36)
+  professional   Professional @relation(fields: [professionalId], references: [id])
+  booking        Booking      @relation(fields: [bookingId], references: [id])
+
+  @@id([professionalId, startsAt])
+  @@index([bookingId])
+}
+
+/// Só o hash: o token existe apenas no link enviado ao cliente.
+model ManageToken {
+  hash      String  @id @db.Char(64)
+  bookingId String  @db.Char(36)
+  booking   Booking @relation(fields: [bookingId], references: [id])
+
+  @@index([bookingId])
+}
+
+enum PaymentStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  REFUND_PENDING
+  REFUNDED
+  REFUND_FAILED
+}
+
+model Payment {
+  id           String        @id @default(uuid()) @db.Char(36)
+  bookingId    String        @unique @db.Char(36)
+  status       PaymentStatus @default(PENDING)
+  amountCents  Int
+  preferenceId String?       @unique
+  checkoutUrl  String?       @db.Text
+  checkedAt    DateTime?     @db.DateTime(3)
+  providerId   String?       @unique
+  createdAt    DateTime      @default(now()) @db.DateTime(3)
+  booking      Booking       @relation(fields: [bookingId], references: [id])
+}
+
+/// Notificações recebidas do Mercado Pago, uma linha por evento.
+model PaymentEvent {
+  id          Int       @id @default(autoincrement())
+  eventKey    String    @unique
+  providerId  String
+  attempts    Int       @default(0)
+  nextAttempt DateTime  @default(now()) @db.DateTime(3)
+  receivedAt  DateTime  @default(now()) @db.DateTime(3)
+  processedAt DateTime? @db.DateTime(3)
+}
+
+/// Situações que a administração precisa ver.
+model Alert {
+  id         Int       @id @default(autoincrement())
+  dedupeKey  String    @unique
+  kind       String    @db.VarChar(40)
+  details    Json
+  createdAt  DateTime  @default(now()) @db.DateTime(3)
+  resolvedAt DateTime? @db.DateTime(3)
+}
+
+/// Fila de efeitos externos (e-mail e reembolso).
+model Outbox {
+  id          Int       @id @default(autoincrement())
+  dedupeKey   String    @unique
+  kind        String    @db.VarChar(40)
+  payload     Json
+  attempts    Int       @default(0)
+  nextAttempt DateTime  @default(now()) @db.DateTime(3)
+  doneAt      DateTime? @db.DateTime(3)
+  lastError   String?   @db.Text
+
+  @@index([doneAt, nextAttempt])
+}
+
+model AdminUser {
+  id           Int            @id @default(autoincrement())
+  email        String         @unique
+  passwordHash String
+  sessions     AdminSession[]
+}
+
+/// Só o hash: o token existe apenas no cookie.
+model AdminSession {
+  hash      String    @id @db.Char(64)
+  userId    Int
+  expiresAt DateTime  @db.DateTime(3)
+  user      AdminUser @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+}
+
+model RateCounter {
+  key       String   @id @db.Char(64)
+  count     Int
+  expiresAt DateTime @db.DateTime(3)
+
+  @@index([expiresAt])
+}
+
+model LoginAttempt {
+  id    Int      @id @default(autoincrement())
+  email String
+  ip    String   @db.VarChar(64)
+  at    DateTime @db.DateTime(3)
+
+  @@index([email, at])
+  @@index([ip, at])
+}

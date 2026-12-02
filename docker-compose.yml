@@ -1,0 +1,26 @@
+# MySQL só para desenvolvimento e testes. Porta 3307, presa a esta máquina.
+name: salao-agendamento
+services:
+  mysql:
+    image: mysql:8.4
+    ports: ['127.0.0.1:3307:3306']
+    environment:
+      MYSQL_ROOT_PASSWORD: root_local
+      MYSQL_USER: salao
+      MYSQL_PASSWORD: salao_local
+      MYSQL_DATABASE: salao
+    volumes:
+      - dados:/var/lib/mysql
+    configs:
+      - source: init
+        target: /docker-entrypoint-initdb.d/init.sql
+volumes:
+  dados:
+# No próprio arquivo, para o contêiner não depender da pasta do projeto.
+configs:
+  init:
+    content: |
+      CREATE DATABASE IF NOT EXISTS salao_test;
+      CREATE DATABASE IF NOT EXISTS salao_shadow;
+      GRANT ALL ON salao_test.* TO 'salao'@'%';
+      GRANT ALL ON salao_shadow.* TO 'salao'@'%';

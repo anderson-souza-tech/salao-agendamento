@@ -1,0 +1,48 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-surface: #f7f8f5;
+  --color-panel: #ffffff;
+  --color-ink: #1d2a26;
+  --color-muted: #53625c;
+  --color-line: #cdd5cf;
+  --color-control: #7b8982;
+  --color-accent: #17594a;
+  --color-accent-strong: #0e4034;
+  --color-accent-soft: #e3efe9;
+  --color-danger: #a3231c;
+  --color-danger-soft: #fbeceb;
+  --font-sans: 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
+  --font-display: Georgia, 'Times New Roman', serif;
+}
+
+@layer base {
+  body {
+    @apply bg-surface text-ink font-sans antialiased;
+  }
+  h1,
+  h2 {
+    @apply font-display text-balance;
+  }
+  :focus-visible {
+    @apply outline-accent outline-3 outline-offset-2;
+  }
+}
+
+@layer components {
+  .button {
+    @apply bg-accent hover:bg-accent-strong inline-flex min-h-12 items-center justify-center rounded px-6 font-semibold text-white disabled:opacity-60;
+  }
+  .choice {
+    @apply border-control bg-panel hover:border-accent hover:bg-accent-soft inline-flex min-h-11 items-center justify-center rounded border px-3;
+  }
+  .choice[aria-current] {
+    @apply border-accent bg-accent font-semibold text-white;
+  }
+  .field {
+    @apply border-control bg-panel mt-1 min-h-12 w-full rounded border px-3;
+  }
+  .field[aria-invalid='true'] {
+    @apply border-danger border-2;
+  }
+}
