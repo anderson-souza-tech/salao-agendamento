@@ -1,0 +1,30 @@
+# Publica o site pelo Traefik que já roda na VPS, com HTTPS.
+# Uso: docker compose -f compose.vps.yml -f compose.traefik.yml --env-file .env.docker up -d --build
+# O Traefik acrescenta o IP do visitante ao fim do X-Forwarded-For, que é o que src/app/clientIp.ts lê.
+# APP_URL vem do DOMAIN: um .env.docker ainda em modo local (fake/file) falha ao subir em vez de publicar o simulador.
+services:
+  app:
+    build:
+      args:
+        APP_URL: https://${DOMAIN:?Defina DOMAIN}
+    environment:
+      APP_URL: https://${DOMAIN:?Defina DOMAIN}
+    # Sem porta no host: só o Traefik fala com o site.
+    ports: !reset []
+    networks: [saida, interna, traefik]
+    labels:
+      traefik.enable: 'true'
+      traefik.docker.network: ${TRAEFIK_NETWORK:?Defina TRAEFIK_NETWORK}
+      traefik.http.routers.salao.rule: Host(`${DOMAIN:?Defina DOMAIN}`)
+      traefik.http.routers.salao.entrypoints: ${TRAEFIK_ENTRYPOINT:-websecure}
+      traefik.http.routers.salao.tls.certresolver: ${TRAEFIK_CERTRESOLVER:?Defina TRAEFIK_CERTRESOLVER}
+      traefik.http.services.salao.loadbalancer.server.port: '3000'
+
+  jobs:
+    environment:
+      APP_URL: https://${DOMAIN:?Defina DOMAIN}
+
+networks:
+  traefik:
+    external: true
+    name: ${TRAEFIK_NETWORK:?Defina TRAEFIK_NETWORK}
