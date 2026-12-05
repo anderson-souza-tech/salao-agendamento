@@ -1,4 +1,4 @@
-import { assertTransition, isRefundable } from '@/domain/booking';
+import { assertTransition, customerRights } from '@/domain/booking';
 import type { PrismaClient } from '@/generated/prisma/client';
 import { queueEmail, queueRefund } from './enqueue';
 import { lockProfessionals } from './reserve';
@@ -25,7 +25,7 @@ export function cancelBooking(db: PrismaClient, input: Input): Promise<{ refund:
 
     const booking = await tx.booking.findUniqueOrThrow({ where: { id: bookingId }, include: { payment: true } });
     if (booking.status !== 'CONFIRMED') throw new CancelError('not_allowed');
-    const refund = input.by === 'salon' || isRefundable(booking.startsAt, now);
+    const refund = input.by === 'salon' || customerRights(booking, now).refund;
     if (input.by === 'customer') {
       if (booking.startsAt <= now) throw new CancelError('not_allowed');
       if (input.expectRefund !== refund) throw new CancelError('refund_changed');

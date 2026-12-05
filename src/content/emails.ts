@@ -9,6 +9,8 @@ type Data = {
   startsAt: Date;
   priceCents: number;
   isRefunding: boolean;
+  /** Já usou a remarcação única com menos de 24h: sem reembolso e sem nova remarcação. */
+  isLateRescheduled: boolean;
   manageUrl: string;
 };
 
@@ -34,7 +36,12 @@ const manage = (d: Data) => [
   'Para ver, remarcar ou cancelar (não compartilhe este link):',
   d.manageUrl,
   '',
-  'Com 24 horas ou mais de antecedência, você pode remarcar ou cancelar com reembolso integral.',
+  ...(d.isLateRescheduled
+    ? ['Este agendamento já foi remarcado com menos de 24 horas: não pode ser remarcado de novo nem cancelado com reembolso.']
+    : [
+        'Com 24 horas ou mais de antecedência, você pode remarcar ou cancelar com reembolso integral.',
+        'Com menos de 24 horas, você ainda pode remarcar uma única vez, sem reembolso.',
+      ]),
 ];
 
 const TEMPLATES: Record<EmailKind, (d: Data) => { subject: string; lines: string[] }> = {

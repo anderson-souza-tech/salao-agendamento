@@ -69,6 +69,7 @@ async function sendEmail(db: PrismaClient, { mailer, appUrl }: OutboxDeps, item:
     startsAt: booking.startsAt,
     priceCents: booking.priceCents,
     isRefunding: booking.payment !== null && booking.payment.status.startsWith('REFUND'),
+    isLateRescheduled: booking.lateRescheduledAt !== null,
     manageUrl: `${appUrl}/agendamento/${token}`,
   });
   await mailer.send({ to: booking.customerEmail, subject, text });

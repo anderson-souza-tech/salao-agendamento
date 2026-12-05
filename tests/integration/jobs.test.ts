@@ -189,7 +189,7 @@ describe('reminders', () => {
   it('follows the new time when rescheduled', async () => {
     const id = await confirm();
     await remind(before(24 * HOUR));
-    await reschedule(db, { bookingId: id, startsAt: at('2026-12-14T10:00'), now: before(24 * HOUR) });
+    await reschedule(db, { bookingId: id, startsAt: at('2026-12-14T10:00'), now: before(24 * HOUR), expectLate: false });
     await run(before(24 * HOUR));
     expect(sent.filter((m) => /lembrete/i.test(m.subject))).toHaveLength(0);
     await remind(at('2026-12-13T10:00'));
@@ -198,7 +198,7 @@ describe('reminders', () => {
   });
   it('does not repeat what the rescheduling e-mail has just said', async () => {
     const id = await confirm();
-    await reschedule(db, { bookingId: id, startsAt: at('2026-12-07T09:00'), now: before(24 * HOUR) });
+    await reschedule(db, { bookingId: id, startsAt: at('2026-12-07T09:00'), now: before(24 * HOUR), expectLate: false });
     await remind(before(22 * HOUR));
     expect(await outbox('email.reminder')).toHaveLength(0);
   });

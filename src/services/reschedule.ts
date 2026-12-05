@@ -1,6 +1,6 @@
 import { DateTime } from 'luxon';
 import { availableSlots, blocksFor, ZONE } from '@/domain/availability';
-import { isRefundable } from '@/domain/booking';
+import { customerRights } from '@/domain/booking';
 import type { PrismaClient } from '@/generated/prisma/client';
 import { findCandidates, loadBusy, weekSlots } from './availability';
 import { queueEmail } from './enqueue';
@@ -8,7 +8,8 @@ import { lockProfessionals, releaseExpiredHolds, SlotUnavailableError } from './
 import { inTransaction, isPrismaError } from './transaction';
 
 export class RescheduleError extends Error {
-  constructor() {
+  /** `late_changed`: a tela avisou (ou não) da remarcação com menos de 24h e isso mudou; o cliente precisa confirmar de novo. */
+  constructor(readonly reason: 'not_allowed' | 'late_changed' = 'not_allowed') {
     super('Este agendamento não pode ser remarcado');
     this.name = 'RescheduleError';
   }
@@ -16,9 +17,15 @@ export class RescheduleError extends Error {
 
 const durationOf = (b: { startsAt: Date; endsAt: Date }) => (b.endsAt.getTime() - b.startsAt.getTime()) / 60_000;
 
-/** Mesmo serviço, profissional, duração e preço. O horário antigo só é liberado se o novo for garantido. */
-export async function reschedule(db: PrismaClient, input: { bookingId: string; startsAt: Date; now: Date }): Promise<void> {
-  const { bookingId, startsAt, now } = input;
+/**
+ * Mesmo serviço, profissional, duração e preço. O horário antigo só é liberado se o novo for garantido.
+ * `expectLate`: se a tela avisou que é a remarcação única com menos de 24h (sem reembolso depois dela).
+ */
+export async function reschedule(
+  db: PrismaClient,
+  input: { bookingId: string; startsAt: Date; now: Date; expectLate: boolean },
+): Promise<void> {
+  const { bookingId, startsAt, now, expectLate } = input;
   try {
     await inTransaction(db, async (tx) => {
       const target = await tx.booking.findUnique({ where: { id: bookingId }, select: { professionalId: true } });
@@ -27,7 +34,9 @@ export async function reschedule(db: PrismaClient, input: { bookingId: string; s
       await lockProfessionals(tx, [professionalId]);
 
       const booking = await tx.booking.findUniqueOrThrow({ where: { id: bookingId } });
-      if (booking.status !== 'CONFIRMED' || !isRefundable(booking.startsAt, now)) throw new RescheduleError();
+      const rights = customerRights(booking, now);
+      if (booking.status !== 'CONFIRMED' || !rights.reschedule) throw new RescheduleError('not_allowed');
+      if (rights.lateReschedule !== expectLate) throw new RescheduleError('late_changed');
 
       const durationMin = durationOf(booking);
       const day = DateTime.fromJSDate(startsAt, { zone: ZONE }).startOf('day');
@@ -43,7 +52,8 @@ export async function reschedule(db: PrismaClient, input: { bookingId: string; s
       await tx.bookingBlock.createMany({
         data: blocksFor(startsAt, durationMin).map((block) => ({ professionalId, startsAt: block, bookingId })),
       });
-      await tx.booking.update({ where: { id: bookingId }, data: { startsAt, endsAt, slotChosenAt: now } });
+      const lateRescheduledAt = rights.lateReschedule ? now : null;
+      await tx.booking.update({ where: { id: bookingId }, data: { startsAt, endsAt, slotChosenAt: now, lateRescheduledAt } });
       await queueEmail(tx, 'email.rescheduled', bookingId, now.toISOString());
     });
   } catch (error) {
