@@ -19,6 +19,8 @@ const restricted = [
 
 const config: NextConfig = {
   poweredByHeader: false,
+  // Na imagem Docker: servidor enxuto, só com o necessário para rodar (ver Dockerfile).
+  ...(process.env.NEXT_OUTPUT === 'standalone' ? { output: 'standalone' as const } : {}),
   turbopack: { root: import.meta.dirname },
   async headers() {
     return [

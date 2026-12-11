@@ -16,7 +16,7 @@ Site em que o cliente de **um** salão de beleza escolhe o serviço, o profissio
 |---|---|
 | Pagamento | Mercado Pago, página de pagamento hospedada: Pix e cartão |
 | Valor | 100% adiantado |
-| Cancelamento | Reembolso integral até 24h antes; depois disso, sem reembolso |
+| Cancelamento | Reembolso integral até 24h antes; depois disso, sem reembolso, mas com uma remarcação |
 | Equipe | Vários profissionais; o cliente escolhe um ou "qualquer profissional" |
 | Identificação | Sem conta: nome, celular e e-mail |
 
@@ -58,7 +58,8 @@ Site em que o cliente de **um** salão de beleza escolhe o serviço, o profissio
 
 **H6. Cancelar ou remarcar pelo link**
 - Com 24h ou mais de antecedência: cancela com reembolso integral ou remarca (mesmo serviço e mesmo preço).
-- Com menos de 24h: o cliente é avisado de que não há reembolso antes de confirmar o cancelamento, e não pode remarcar.
+- Com menos de 24h: o cliente é avisado de que não há reembolso antes de confirmar o cancelamento, e pode remarcar uma única vez, avisado antes de confirmar.
+- Depois de uma remarcação com menos de 24h, o novo horário não pode ser remarcado de novo nem cancelado com reembolso pelo cliente (fecha o atalho "remarcar para longe e cancelar com reembolso"). Se o salão cancelar, o reembolso continua integral.
 - Exatamente 24h antes conta como dentro do prazo.
 - Ao remarcar, o horário antigo só é liberado quando o novo estiver garantido.
 
@@ -184,7 +185,7 @@ Regras de negócio são escritas com o teste antes do código.
 2. A mesma notificação entregue 10 vezes gera 1 confirmação e 1 e-mail.
 3. Reserva não paga volta a ficar disponível em até 31 minutos.
 4. Pagamento tardio com horário ocupado gera 1 reembolso integral e nenhum agendamento confirmado.
-5. Cancelar a 24h00min00s reembolsa; a 23h59min59s, não.
+5. Cancelar a 24h00min00s reembolsa; a 23h59min59s, não. A 23h59min59s o cliente remarca uma vez; depois, não remarca nem recebe reembolso.
 6. Alterar preço, serviço ou duração no navegador não muda o que é cobrado.
 7. Webhook com assinatura inválida é recusado e não altera nada.
 8. Token de um agendamento não dá acesso a outro; páginas do painel exigem login.

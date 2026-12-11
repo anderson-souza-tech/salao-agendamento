@@ -148,7 +148,7 @@ describe('manage token', () => {
     const first = await confirmed();
     const second = await confirmed(at('2026-12-07T14:00'));
     await run();
-    const ids = await Promise.all(sent.map(async (mail) => (await findByToken(db, tokenIn(mail)))?.id));
+    const ids = await Promise.all(sent.map(async (mail) => (await findByToken(db, tokenIn(mail), NOW))?.id));
     expect(ids.sort()).toEqual([first, second].sort());
   });
   it('has at least 128 random bits and only its hash is stored', async () => {
@@ -173,18 +173,35 @@ describe('manage token', () => {
     await runOutbox(db, { mailer: flaky, gateway, appUrl: APP }, NOW);
     failMail = false;
     await run(later(10));
-    expect(await findByToken(db, tokenIn(delivered[0]!))).not.toBeNull();
-    expect(await findByToken(db, tokenIn(sent[0]!))).not.toBeNull();
+    expect(await findByToken(db, tokenIn(delivered[0]!), NOW)).not.toBeNull();
+    expect(await findByToken(db, tokenIn(sent[0]!), NOW)).not.toBeNull();
   });
   it.each(['', 'abc', 'a'.repeat(43), "' OR 1=1 --", '../../etc'])('refuses "%s"', async (token) => {
     await confirmed();
     await run();
-    expect(await findByToken(db, token)).toBeNull();
+    expect(await findByToken(db, token, NOW)).toBeNull();
+  });
+  it('expires 7 days after the end of the booking', async () => {
+    await confirmed();
+    await run();
+    const token = tokenIn(sent[0]!);
+    const end = START.getTime() + 60 * 60_000;
+    expect(await findByToken(db, token, new Date(end + 7 * DAY))).not.toBeNull();
+    expect(await findByToken(db, token, new Date(end + 7 * DAY + 1))).toBeNull();
+  });
+  it('follows the new time after a reschedule', async () => {
+    const id = await confirmed();
+    await run();
+    const token = tokenIn(sent[0]!);
+    const moved = at('2026-12-14T10:00');
+    await reschedule(db, { bookingId: id, startsAt: moved, now: NOW, expectLate: false });
+    expect(await findByToken(db, token, new Date(START.getTime() + 8 * DAY))).not.toBeNull();
+    expect(await findByToken(db, token, new Date(moved.getTime() + 60 * 60_000 + 7 * DAY + 1))).toBeNull();
   });
   it('does not accept the hash in place of the token', async () => {
     await confirmed();
     await run();
-    expect(await findByToken(db, (await db.manageToken.findFirstOrThrow()).hash)).toBeNull();
+    expect(await findByToken(db, (await db.manageToken.findFirstOrThrow()).hash, NOW)).toBeNull();
   });
 });
 
@@ -300,6 +317,36 @@ describe('refund execution', () => {
     expect(gateway.refunds.size).toBe(0);
     expect((await bookingOf(id)).payment?.status).toBe('REFUND_FAILED');
   });
+  it('returns a divergent payment, resolves its alert and still accepts the right one', async () => {
+    const { id } = await book();
+    await startPayment(db, gateway, { bookingId: id, appUrl: APP, now: NOW });
+    const payment = await db.payment.findUniqueOrThrow({ where: { bookingId: id } });
+    gateway.put({ providerId: '700', reference: payment.id, status: 'approved', amountCents: 7999, currency: 'BRL' });
+    await settlePayment(db, gateway, '700', NOW);
+    await run();
+    expect((await gateway.getPayment('700'))?.status).toBe('refunded');
+    // O provedor também avisa da devolução: isso não pode fechar o nosso pagamento.
+    await settlePayment(db, gateway, '700', NOW);
+    expect(await bookingOf(id)).toMatchObject({ status: 'RESERVED', payment: { status: 'PENDING', providerId: null } });
+    expect(await db.alert.findMany({ where: { resolvedAt: null } })).toHaveLength(0);
+
+    gateway.put({ providerId: '701', reference: payment.id, status: 'approved', amountCents: 8000, currency: 'BRL' });
+    await settlePayment(db, gateway, '701', NOW);
+    expect(await bookingOf(id)).toMatchObject({ status: 'CONFIRMED', payment: { status: 'APPROVED', providerId: '701' } });
+  });
+  it('keeps the divergence alert open while the refund fails', async () => {
+    const { id } = await book();
+    await startPayment(db, gateway, { bookingId: id, appUrl: APP, now: NOW });
+    const payment = await db.payment.findUniqueOrThrow({ where: { bookingId: id } });
+    gateway.put({ providerId: '700', reference: payment.id, status: 'approved', amountCents: 7999, currency: 'BRL' });
+    await settlePayment(db, gateway, '700', NOW);
+    gateway.refund = async () => {
+      throw new Error('sem saldo');
+    };
+    await run();
+    const open = await db.alert.findMany({ where: { resolvedAt: null }, orderBy: { kind: 'asc' } });
+    expect(open.map((alert) => alert.kind)).toEqual(['payment.mismatch', 'refund.failed']);
+  });
   it('returning a duplicate payment keeps the valid one', async () => {
     const id = await confirmed();
     const payment = (await bookingOf(id)).payment!;
@@ -314,7 +361,8 @@ describe('refund execution', () => {
 
 describe('reschedule', () => {
   const NEW = at('2026-12-07T14:00');
-  const move = (id: string, startsAt = NEW, now = NOW) => reschedule(db, { bookingId: id, startsAt, now });
+  const move = (id: string, startsAt = NEW, now = NOW, expectLate = false) => reschedule(db, { bookingId: id, startsAt, now, expectLate });
+  const LATER = at('2026-12-14T10:00');
 
   it('moves the booking, frees the old time, keeps price and payment', async () => {
     const id = await confirmed();
@@ -332,10 +380,60 @@ describe('reschedule', () => {
     await move(id, at('2026-12-07T10:30'));
     expect((await bookingOf(id)).blocks).toHaveLength(4);
   });
-  it('accepts at exactly 24h and refuses one millisecond later', async () => {
+  it('at exactly 24h: a normal reschedule that keeps the refund', async () => {
     const id = await confirmed();
-    await expect(move(id, at('2026-12-14T10:00'), beforeStart(DAY - 1))).rejects.toBeInstanceOf(RescheduleError);
-    await expect(move(id, at('2026-12-14T10:00'), beforeStart(DAY))).resolves.toBeUndefined();
+    await move(id, LATER, beforeStart(DAY));
+    expect((await bookingOf(id)).lateRescheduledAt).toBeNull();
+    await expect(move(id, at('2026-12-14T11:00'), beforeStart(DAY))).resolves.toBeUndefined();
+    expect(await cancelBooking(db, { bookingId: id, by: 'customer', expectRefund: true, now: beforeStart(DAY) })).toEqual({ refund: true });
+  });
+  it('less than 24h: one late reschedule, then no refund and no new reschedule', async () => {
+    const id = await confirmed();
+    const now = beforeStart(DAY - 1);
+    await move(id, LATER, now, true);
+    expect(await bookingOf(id)).toMatchObject({ startsAt: LATER, lateRescheduledAt: now, payment: { status: 'APPROVED' } });
+    await expect(move(id, at('2026-12-14T11:00'), now, true)).rejects.toMatchObject({ reason: 'not_allowed' });
+    await expect(move(id, at('2026-12-14T11:00'), now, false)).rejects.toMatchObject({ reason: 'not_allowed' });
+    await expect(cancelBooking(db, { bookingId: id, by: 'customer', expectRefund: true, now })).rejects.toMatchObject({
+      reason: 'refund_changed',
+    });
+    expect(await cancelBooking(db, { bookingId: id, by: 'customer', expectRefund: false, now })).toEqual({ refund: false });
+    expect(await bookingOf(id)).toMatchObject({ status: 'CANCELED', payment: { status: 'APPROVED' } });
+    expect(await outbox('refund')).toHaveLength(0);
+  });
+  it('the e-mail after a late reschedule promises no refund and no new reschedule', async () => {
+    const id = await confirmed();
+    await move(id, LATER, beforeStart(DAY), false);
+    await run();
+    expect(sent.at(-1)!.text).toContain('você pode remarcar ou cancelar com reembolso integral');
+    const otherStart = at('2026-12-07T14:00');
+    const other = await confirmed(otherStart);
+    await move(other, at('2026-12-14T14:00'), new Date(otherStart.getTime() - DAY + 1), true);
+    await run();
+    const text = sent.at(-1)!.text;
+    expect(text).toContain('não pode ser remarcado de novo nem cancelado com reembolso');
+    expect(text).not.toContain('reembolso integral');
+    expect(text).not.toContain('remarcar uma única vez');
+  });
+  it('the salon still refunds a late-rescheduled booking', async () => {
+    const id = await confirmed();
+    await move(id, LATER, beforeStart(DAY - 1), true);
+    expect(await cancelBooking(db, { bookingId: id, by: 'salon', now: beforeStart(DAY - 1) })).toEqual({ refund: true });
+    expect(await outbox('refund')).toHaveLength(1);
+  });
+  it('stops when the screen did not warn that the reschedule is late', async () => {
+    const id = await confirmed();
+    await expect(move(id, LATER, beforeStart(DAY - 1), false)).rejects.toMatchObject({ reason: 'late_changed' });
+    expect(await bookingOf(id)).toMatchObject({ startsAt: START, lateRescheduledAt: null });
+  });
+  it('stops when the screen warned of a late reschedule that is no longer late', async () => {
+    const id = await confirmed();
+    await expect(move(id, LATER, beforeStart(DAY), true)).rejects.toMatchObject({ reason: 'late_changed' });
+    expect((await bookingOf(id)).startsAt).toEqual(START);
+  });
+  it('refuses at the start time', async () => {
+    const id = await confirmed();
+    await expect(move(id, LATER, START, true)).rejects.toMatchObject({ reason: 'not_allowed' });
   });
   it('keeps the old time untouched when the new one is taken', async () => {
     const id = await confirmed();

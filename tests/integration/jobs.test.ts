@@ -189,7 +189,7 @@ describe('reminders', () => {
   it('follows the new time when rescheduled', async () => {
     const id = await confirm();
     await remind(before(24 * HOUR));
-    await reschedule(db, { bookingId: id, startsAt: at('2026-12-14T10:00'), now: before(24 * HOUR) });
+    await reschedule(db, { bookingId: id, startsAt: at('2026-12-14T10:00'), now: before(24 * HOUR), expectLate: false });
     await run(before(24 * HOUR));
     expect(sent.filter((m) => /lembrete/i.test(m.subject))).toHaveLength(0);
     await remind(at('2026-12-13T10:00'));
@@ -198,7 +198,7 @@ describe('reminders', () => {
   });
   it('does not repeat what the rescheduling e-mail has just said', async () => {
     const id = await confirm();
-    await reschedule(db, { bookingId: id, startsAt: at('2026-12-07T09:00'), now: before(24 * HOUR) });
+    await reschedule(db, { bookingId: id, startsAt: at('2026-12-07T09:00'), now: before(24 * HOUR), expectLate: false });
     await remind(before(22 * HOUR));
     expect(await outbox('email.reminder')).toHaveLength(0);
   });
@@ -219,6 +219,16 @@ describe('clean up', () => {
     expect(await db.loginAttempt.count()).toBe(1);
     expect(await db.rateCounter.findMany()).toMatchObject([{ key: 'vivo' }]);
     expect(await statusOf(id)).toBe('RESERVED');
+  });
+  it('removes management links that expired, and keeps the others', async () => {
+    const { id: past } = await book(at('2026-11-23T10:00'), at('2026-11-20T10:00'));
+    const { id: future } = await book();
+    await db.manageToken.create({ data: { hash: 'a'.repeat(64), bookingId: past } });
+    await db.manageToken.create({ data: { hash: 'b'.repeat(64), bookingId: future } });
+    await cleanUp(db, at('2026-11-30T11:00'));
+    expect(await db.manageToken.count()).toBe(2);
+    await cleanUp(db, at('2026-11-30T11:01'));
+    expect(await db.manageToken.findMany()).toMatchObject([{ hash: 'b'.repeat(64) }]);
   });
 });
 

@@ -19,7 +19,12 @@ type Call = { method: string; url: string; headers: Record<string, string>; body
 /** API do Mercado Pago de mentira: guarda as chamadas e responde no formato documentado. */
 function stubApi() {
   const calls: Call[] = [];
-  const state = { payment: null as Record<string, unknown> | null, status: 200, refunds: new Map<string, number>() };
+  const state = {
+    payment: null as Record<string, unknown> | null,
+    status: 200,
+    refunds: new Map<string, number>(),
+    initPoint: 'https://www.mercadopago.com.br/checkout/v1/redirect?pref_id=pref-1',
+  };
   const fetchStub = async (url: string | URL | Request, init?: RequestInit) => {
     const call = {
       method: init?.method ?? 'GET',
@@ -29,7 +34,7 @@ function stubApi() {
     };
     calls.push(call);
     const reply = (data: unknown, status = state.status) => new Response(JSON.stringify(data), { status });
-    if (call.url.endsWith('/checkout/preferences')) return reply({ id: 'pref-1', init_point: 'https://mp.example/pay' }, 201);
+    if (call.url.endsWith('/checkout/preferences')) return reply({ id: 'pref-1', init_point: state.initPoint }, 201);
     if (call.url.endsWith('/refunds')) {
       const key = call.headers['X-Idempotency-Key']!;
       state.refunds.set(key, state.refunds.get(key) ?? state.refunds.size + 1);
@@ -109,6 +114,24 @@ describe('MercadoPagoGateway', () => {
       },
     });
   });
+  it.each([
+    'https://www.mercadopago.com.br/checkout/v1/redirect?pref_id=1',
+    'https://sandbox.mercadopago.com.br/checkout/v1/redirect?pref_id=1',
+    'https://www.mercadopago.com/checkout/v1/redirect?pref_id=1',
+  ])('accepts the checkout address %s', async (address) => {
+    api.state.initPoint = address;
+    expect((await gateway.createCheckout(checkout)).url).toBe(address);
+  });
+  it.each([
+    'http://www.mercadopago.com.br/checkout',
+    'javascript:alert(1)',
+    'https://mercadopago.com.br.golpe.example/checkout',
+    'https://golpe.example/www.mercadopago.com.br',
+    'https://user@golpe.example',
+  ])('refuses the checkout address %s', async (address) => {
+    api.state.initPoint = address;
+    await expect(gateway.createCheckout(checkout)).rejects.toThrow();
+  });
   it('omits automatic return and notification on a local address', async () => {
     await gateway.createCheckout({ ...checkout, returnUrl: 'http://localhost:3000/r', notificationUrl: 'http://localhost:3000/w' });
     expect(api.calls[0]?.body).not.toHaveProperty('auto_return');
@@ -156,6 +179,14 @@ describe('verifySignature', () => {
     expect(check({ signature: sign(seconds - 600) })).toBe(true);
     expect(check({ signature: sign(seconds - 601) })).toBe(false);
     expect(check({ signature: sign(seconds + 601) })).toBe(false);
+  });
+  it('refuses an old signature with a fresh timestamp in front', () => {
+    const old = seconds - 3600;
+    expect(check({ signature: `ts=${seconds},${sign(old)}` })).toBe(false);
+    expect(check({ signature: `${sign(old)},ts=${seconds}` })).toBe(false);
+  });
+  it('refuses a repeated timestamp even when both are equal', () => {
+    expect(check({ signature: `ts=${seconds},${sign(seconds)}` })).toBe(false);
   });
   it('refuses when id or request id is missing, even if signed that way', () => {
     const bare = `ts=${seconds},v1=${createHmac('sha256', 'chave').update(`ts:${seconds};`).digest('hex')}`;

@@ -32,8 +32,10 @@ export async function settlePayment(db: PrismaClient, gateway: PaymentGateway, p
 }
 
 async function applyApproved(tx: Tx, payment: Payment & { booking: Booking }, found: ProviderPayment, now: Date) {
-  if (found.amountCents !== payment.amountCents || found.currency !== 'BRL') {
-    return addAlert(tx, 'payment.mismatch', found);
+  if (isDivergent(payment, found)) {
+    // Não confirma e devolve tudo. O pagamento nosso segue pendente: o cliente ainda pode pagar o valor certo.
+    await addAlert(tx, 'payment.mismatch', found);
+    return queueRefund(tx, payment.id, found.providerId);
   }
   const isOpen = payment.status === 'PENDING' || payment.status === 'REJECTED';
   if (!isOpen) {
@@ -58,9 +60,15 @@ async function applyApproved(tx: Tx, payment: Payment & { booking: Booking }, fo
 async function applyRefunded(tx: Tx, payment: Payment & { booking: Booking }, found: ProviderPayment) {
   // Devolução de um segundo pagamento não muda o pagamento que vale.
   if (payment.providerId !== null && payment.providerId !== found.providerId) return;
+  // Devolução de um pagamento com valor divergente: ele nunca valeu por este pagamento.
+  if (payment.providerId === null && isDivergent(payment, found)) return;
   if (payment.status === 'REFUNDED') return;
   if (payment.status === 'APPROVED' && payment.booking.status === 'CONFIRMED') await addAlert(tx, 'payment.returned', found);
   await tx.payment.update({ where: { id: payment.id }, data: { status: 'REFUNDED', providerId: found.providerId } });
+}
+
+function isDivergent(payment: Payment, found: ProviderPayment): boolean {
+  return found.amountCents !== payment.amountCents || found.currency !== 'BRL';
 }
 
 /** Garante os blocos do horário para este agendamento. Exige o profissional travado. */

@@ -2,6 +2,8 @@
 
 Status: **não executado.** Nenhuma etapa foi testada em servidor real.
 
+Com Docker (VPS): [docker.md](docker.md). Os itens 1, 3 e 5 valem igual; os comandos dos itens 4, 6 e 7 mudam.
+
 ## 1. Bloqueios: não publicar sem
 
 - [ ] Orientação jurídica sobre o art. 49 do CDC e a regra de 24h
@@ -24,7 +26,7 @@ Cadastrar no painel da hospedagem, nunca em arquivo sincronizado ou versionado.
 | Variável | Produção |
 |---|---|
 | `DATABASE_URL` | usuário próprio, só com acesso a este banco |
-| `APP_URL` | `https://` e o domínio final, sem barra no fim |
+| `APP_URL` | `https://` e o domínio final, sem barra no fim. Precisa existir **também no build** (item 4): `next.config.ts` lê no build para ativar o HSTS |
 | `PAYMENTS_MODE` | `mercadopago` (o site não inicia com `fake` em domínio real) |
 | `MP_ACCESS_TOKEN` | credencial de produção |
 | `MP_WEBHOOK_SECRET` | gerado em Suas integrações > Webhooks |
@@ -36,7 +38,7 @@ Cadastrar no painel da hospedagem, nunca em arquivo sincronizado ou versionado.
 1. Backup do banco (item 6), se já houver dados.
 2. `npm ci`
 3. `npx prisma migrate deploy`
-4. `npm run build`
+4. `npm run build`, com `APP_URL` já definida (sem ela o site sobe sem HSTS e sem aviso)
 5. `npm start`
 6. Criar a conta do painel: `npx tsx --env-file=<arquivo fora do projeto> scripts/create-admin.ts <e-mail>`
 7. Agendar a cada minuto: `npm run jobs`
@@ -46,9 +48,9 @@ Cadastrar no painel da hospedagem, nunca em arquivo sincronizado ou versionado.
 
 ## 5. Conferir depois de publicar
 
-- [ ] Cabeçalhos: `content-security-policy` e `strict-transport-security` presentes
+- [ ] Cabeçalhos: `content-security-policy` e `strict-transport-security` presentes. Sem `strict-transport-security`, refazer o build com `APP_URL` definida
 - [ ] `/simulador/qualquer` responde 404
-- [ ] Último endereço de `X-Forwarded-For` é mesmo o do visitante. Se for o de um proxy, todos dividem o mesmo limite e o site recusa reservas: ajustar `src/app/clientIp.ts`
+- [ ] Último endereço de `X-Forwarded-For` é mesmo o do visitante. Se for o de um proxy, todos dividem o mesmo limite e o site recusa reservas: ajustar `src/app/clientIp.ts`. Conferir também que o visitante não consegue forjá-lo: enviar `X-Forwarded-For: 1.2.3.4` e ver que o endereço registrado continua sendo o real. Os limites de login e de reserva por endereço dependem disso
 - [ ] Um Pix e um cartão de valor baixo: pagar, confirmar, receber e-mail, cancelar e conferir o reembolso (**com autorização do salão**)
 - [ ] Desligar o webhook, pagar e conferir que a reconciliação confirma
 - [ ] Reembolso sem saldo aparece como alerta no painel

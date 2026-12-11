@@ -19,7 +19,7 @@ export const PAYMENT_LABEL: Record<PaymentStatus, string> = {
 };
 
 export const ALERT_LABEL: Record<string, string> = {
-  'payment.mismatch': 'Pagamento com valor ou moeda diferente do agendamento. Não foi confirmado: devolva pelo Mercado Pago.',
+  'payment.mismatch': 'Pagamento com valor ou moeda diferente do agendamento. Não foi confirmado e está sendo devolvido automaticamente.',
   'payment.unknown': 'Pagamento sem agendamento correspondente. Confira no Mercado Pago.',
   'payment.returned': 'Pagamento devolvido fora do sistema, mas o agendamento segue confirmado.',
   'payment.event_failed': 'O Mercado Pago avisou sobre um pagamento que o sistema não conseguiu consultar. Confira no Mercado Pago.',

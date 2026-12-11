@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { getDb } from '@/db';
-import { isRefundable } from '@/domain/booking';
+import { customerRights } from '@/domain/booking';
 import { longDate, money, time } from '@/format';
 import { findByToken } from '@/services/manageToken';
 import { cancelAction } from '../actions';
@@ -10,12 +10,12 @@ export const dynamic = 'force-dynamic';
 
 export default async function Cancel({ params, searchParams }: PageProps<'/agendamento/[token]/cancelar'>) {
   const { token } = await params;
-  const booking = await findByToken(getDb(), token);
+  const booking = await findByToken(getDb(), token, new Date());
   if (!booking) notFound();
   const now = new Date();
   if (booking.status !== 'CONFIRMED' || booking.startsAt <= now) redirect(`/agendamento/${token}`);
 
-  const refund = isRefundable(booking.startsAt, now);
+  const refund = customerRights(booking, now).refund;
   return (
     <>
       <h1 className="text-3xl">Cancelar agendamento?</h1>
@@ -35,7 +35,10 @@ export default async function Cancel({ params, searchParams }: PageProps<'/agend
         </p>
       ) : (
         <p className="bg-danger-soft border-danger mt-4 border-l-4 p-4">
-          <strong>Você não receberá reembolso.</strong> Faltam menos de 24 horas para o horário.
+          <strong>Você não receberá reembolso.</strong>{' '}
+          {booking.lateRescheduledAt
+            ? 'Este agendamento já foi remarcado com menos de 24 horas de antecedência.'
+            : 'Faltam menos de 24 horas para o horário.'}
         </p>
       )}
       <form action={cancelAction} className="mt-6 flex flex-wrap gap-3">
