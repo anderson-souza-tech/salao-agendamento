@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assertTransition, canTransition, isManageLinkValid, isRefundable, STATUSES, type Status } from './booking';
+import { assertTransition, canTransition, customerRights, isManageLinkValid, isRefundable, STATUSES, type Status } from './booking';
 
 const ALLOWED: [Status, Status][] = [
   ['RESERVED', 'CONFIRMED'],
@@ -32,6 +32,27 @@ describe('isRefundable', () => {
   it('refuses 23h59min59s', () => expect(isRefundable(start, before(DAY - 1000))).toBe(false));
   it('refuses one millisecond less than 24h', () => expect(isRefundable(start, before(DAY - 1))).toBe(false));
   it('refuses after the start', () => expect(isRefundable(start, before(-1))).toBe(false));
+});
+
+describe('customerRights', () => {
+  const startsAt = new Date('2026-12-10T13:00:00Z');
+  const before = (ms: number) => new Date(startsAt.getTime() - ms);
+  const DAY = 24 * 60 * 60 * 1000;
+  const fresh = { startsAt, lateRescheduledAt: null };
+  const used = { startsAt, lateRescheduledAt: new Date('2026-12-08T10:00:00Z') };
+
+  it('24h or more: refund and a normal reschedule', () =>
+    expect(customerRights(fresh, before(DAY))).toEqual({ refund: true, reschedule: true, lateReschedule: false }));
+  it('less than 24h: no refund, but one late reschedule', () =>
+    expect(customerRights(fresh, before(DAY - 1))).toEqual({ refund: false, reschedule: true, lateReschedule: true }));
+  it('one millisecond before the start: still one late reschedule', () =>
+    expect(customerRights(fresh, before(1))).toEqual({ refund: false, reschedule: true, lateReschedule: true }));
+  it.each([0, -1])('at or after the start (%d ms): nothing', (ms) =>
+    expect(customerRights(fresh, before(ms))).toEqual({ refund: false, reschedule: false, lateReschedule: false }));
+  it('after a late reschedule: no refund and no new reschedule, even far from the date', () => {
+    expect(customerRights(used, before(10 * DAY))).toEqual({ refund: false, reschedule: false, lateReschedule: false });
+    expect(customerRights(used, before(DAY - 1))).toEqual({ refund: false, reschedule: false, lateReschedule: false });
+  });
 });
 
 describe('isManageLinkValid', () => {

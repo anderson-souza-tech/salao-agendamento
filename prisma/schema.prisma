@@ -81,27 +81,29 @@ enum BookingStatus {
 
 /// Preço e duração são copiados do serviço no momento da reserva.
 model Booking {
-  id               String         @id @default(uuid()) @db.Char(36)
-  serviceId        Int
-  professionalId   Int
-  status           BookingStatus  @default(RESERVED)
-  startsAt         DateTime       @db.DateTime(0)
-  endsAt           DateTime       @db.DateTime(0)
-  holdExpiresAt    DateTime       @db.DateTime(3)
-  priceCents       Int
-  customerName     String
-  customerPhone    String         @db.VarChar(20)
-  customerEmail    String
-  policyVersion    String         @db.VarChar(20)
-  policyAcceptedAt DateTime       @db.DateTime(3)
+  id                String         @id @default(uuid()) @db.Char(36)
+  serviceId         Int
+  professionalId    Int
+  status            BookingStatus  @default(RESERVED)
+  startsAt          DateTime       @db.DateTime(0)
+  endsAt            DateTime       @db.DateTime(0)
+  holdExpiresAt     DateTime       @db.DateTime(3)
+  priceCents        Int
+  customerName      String
+  customerPhone     String         @db.VarChar(20)
+  customerEmail     String
+  policyVersion     String         @db.VarChar(20)
+  policyAcceptedAt  DateTime       @db.DateTime(3)
   /// Quando o cliente escolheu este horário: na reserva ou na última remarcação.
-  slotChosenAt     DateTime       @default(now()) @db.DateTime(3)
-  createdAt        DateTime       @default(now()) @db.DateTime(3)
-  service          Service        @relation(fields: [serviceId], references: [id])
-  professional     Professional   @relation(fields: [professionalId], references: [id])
-  blocks           BookingBlock[]
-  payment          Payment?
-  manageTokens     ManageToken[]
+  slotChosenAt      DateTime       @default(now()) @db.DateTime(3)
+  /// Remarcação feita pelo cliente com menos de 24h. Depois dela não há reembolso nem nova remarcação.
+  lateRescheduledAt DateTime?      @db.DateTime(3)
+  createdAt         DateTime       @default(now()) @db.DateTime(3)
+  service           Service        @relation(fields: [serviceId], references: [id])
+  professional      Professional   @relation(fields: [professionalId], references: [id])
+  blocks            BookingBlock[]
+  payment           Payment?
+  manageTokens      ManageToken[]
 
   @@index([professionalId, startsAt])
   @@index([status, holdExpiresAt])

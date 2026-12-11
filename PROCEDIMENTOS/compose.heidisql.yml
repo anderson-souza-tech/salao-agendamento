@@ -1,0 +1,10 @@
+# Só homologação: publica o banco em 127.0.0.1:3307 da VM (não fica aberto para a rede).
+# Uso: docker compose -f compose.vps.yml -f compose.heidisql.yml --env-file .env.docker up -d db
+# Fechar: docker compose -f compose.vps.yml --env-file .env.docker up -d db
+# A rede "acesso" existe porque o Docker não publica portas de container que só está em rede interna.
+services:
+  db:
+    ports: ["127.0.0.1:3307:3306"]
+    networks: [interna, acesso]
+networks:
+  acesso:

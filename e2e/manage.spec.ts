@@ -61,7 +61,7 @@ test('cancels with refund, e-mails the customer and frees the time', async ({ pa
   await expectAccessible(page);
 });
 
-test('warns before canceling with less than 24 hours and offers no rescheduling', async ({ page }) => {
+test('with less than 24 hours: one rescheduling with a warning, then no refund and no new rescheduling', async ({ page }) => {
   const link = await bookAndGetLink(page, 'Manicure');
   const soon = new Date(Date.now() + 23 * 60 * 60_000);
   soon.setUTCMinutes(0, 0, 0);
@@ -69,6 +69,19 @@ test('warns before canceling with less than 24 hours and offers no rescheduling'
   await db.booking.update({ where: { id: booking.id }, data: { startsAt: soon, endsAt: new Date(soon.getTime() + 45 * 60_000) } });
 
   await page.goto(link);
+  await expect(page.getByText('você ainda pode remarcar uma única vez')).toBeVisible();
+  await page.getByRole('link', { name: 'Remarcar' }).click();
+  await expect(heading(page)).toHaveText('Remarcar');
+  await expect(page.getByText('Faltam menos de 24 horas.')).toBeVisible();
+  await page.getByRole('link', { name: 'Próximos dias' }).click();
+  await slots(page).last().click();
+  await expect(heading(page)).toHaveText('Confirmar novo horário?');
+  await expect(page.getByText('Faltam menos de 24 horas.')).toBeVisible();
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Confirmar remarcação' }).click();
+
+  await expect(page.getByText('Agendamento remarcado.')).toBeVisible();
+  await expect(page.getByText('já foi remarcado com menos de 24 horas')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Remarcar' })).toHaveCount(0);
   await page.goto(`${link}/remarcar`);
   await expect(heading(page)).toHaveText('Seu agendamento');

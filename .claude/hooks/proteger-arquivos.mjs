@@ -17,8 +17,8 @@ function block(reason) {
 
 if (rel.startsWith('..')) process.exit(0);
 
-if (name.startsWith('.env') && name !== '.env.example') {
-  block('Arquivos .env guardam credenciais. Peça para a pessoa editar, ou altere .env.example.');
+if (name.startsWith('.env') && !name.endsWith('.example')) {
+  block('Arquivos .env guardam credenciais. Peça para a pessoa editar, ou altere o arquivo .example correspondente.');
 }
 if (rel === 'package-lock.json') {
   block('Use npm install/uninstall para mudar dependências (e pergunte antes de adicionar uma).');

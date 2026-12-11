@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { getDb } from '@/db';
-import { isRefundable } from '@/domain/booking';
+import { customerRights } from '@/domain/booking';
 import { clampDate, parseInstant } from '@/domain/params';
 import { longDate, time } from '@/format';
 import { findByToken } from '@/services/manageToken';
@@ -11,6 +11,13 @@ import { rescheduleAction } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
+const LATE_WARNING = (
+  <p className="bg-danger-soft border-danger mt-4 border-l-4 p-4">
+    <strong>Faltam menos de 24 horas.</strong> Você pode remarcar uma única vez, sem reembolso: depois disso, o novo
+    horário não poderá ser remarcado de novo nem cancelado com reembolso.
+  </p>
+);
+
 export default async function Reschedule({ params, searchParams }: PageProps<'/agendamento/[token]/remarcar'>) {
   const { token } = await params;
   const query = await searchParams;
@@ -19,7 +26,8 @@ export default async function Reschedule({ params, searchParams }: PageProps<'/a
   if (!booking) notFound();
   const now = new Date();
   const base = `/agendamento/${token}`;
-  if (booking.status !== 'CONFIRMED' || !isRefundable(booking.startsAt, now)) redirect(base);
+  const rights = customerRights(booking, now);
+  if (booking.status !== 'CONFIRMED' || !rights.reschedule) redirect(base);
 
   const chosen = parseInstant(query.inicio);
   const current = `${longDate(booking.startsAt)}, às ${time(booking.startsAt)}`;
@@ -41,9 +49,11 @@ export default async function Reschedule({ params, searchParams }: PageProps<'/a
         <p className="mt-1 font-semibold">
           Para {longDate(chosen)}, às {time(chosen)}
         </p>
+        {rights.lateReschedule && LATE_WARNING}
         <form action={rescheduleAction} className="mt-6 flex flex-wrap gap-3">
           <input type="hidden" name="token" value={token} />
           <input type="hidden" name="startsAt" value={chosen.toISOString()} />
+          <input type="hidden" name="expectLate" value={rights.lateReschedule ? 'sim' : 'nao'} />
           <button className="button">Confirmar remarcação</button>
           <Link className="choice min-h-12 px-6" href={`${base}/remarcar`}>
             Escolher outro horário
@@ -66,10 +76,16 @@ export default async function Reschedule({ params, searchParams }: PageProps<'/a
             Este horário não está mais disponível. Seu horário atual foi mantido: escolha outro.
           </p>
         )}
+        {query.aviso === 'mudou' && (
+          <p className="bg-danger-soft border-danger mt-4 border-l-4 p-4">
+            O prazo de 24 horas mudou enquanto você decidia. Nada foi remarcado: confira as condições e escolha de novo.
+          </p>
+        )}
       </div>
       <p className="mt-2">
         {booking.service.name} com {booking.professional.name}. Horário atual: {current}.
       </p>
+      {rights.lateReschedule && LATE_WARNING}
       <WeekPicker
         week={week}
         from={from}

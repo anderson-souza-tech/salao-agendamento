@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { BOOKING_LABEL, PAYMENT_LABEL } from '@/content/labels';
 import { SALON } from '@/content/salon';
 import { getDb } from '@/db';
-import { isRefundable } from '@/domain/booking';
+import { customerRights } from '@/domain/booking';
 import { longDate, money, time } from '@/format';
 import type { PaymentStatus } from '@/generated/prisma/enums';
 import { findByToken } from '@/services/manageToken';
@@ -28,6 +28,7 @@ export default async function Manage({ params, searchParams }: PageProps<'/agend
   if (!booking) notFound();
 
   const isUpcoming = booking.status === 'CONFIRMED' && booking.startsAt > now;
+  const rights = customerRights(booking, now);
   const notice = NOTICE[String((await searchParams).aviso)];
   const rows = [
     ['Situação', BOOKING_LABEL[booking.status]],
@@ -56,7 +57,7 @@ export default async function Manage({ params, searchParams }: PageProps<'/agend
       </dl>
       {isUpcoming && (
         <div className="mt-6 flex flex-wrap gap-3">
-          {isRefundable(booking.startsAt, now) && (
+          {rights.reschedule && (
             <Link className="button" prefetch={false} href={`/agendamento/${token}/remarcar`}>
               Remarcar
             </Link>
@@ -66,8 +67,16 @@ export default async function Manage({ params, searchParams }: PageProps<'/agend
           </Link>
         </div>
       )}
-      {isUpcoming && !isRefundable(booking.startsAt, now) && (
-        <p className="text-muted mt-4">Faltam menos de 24 horas: não é mais possível remarcar nem receber reembolso.</p>
+      {isUpcoming && rights.lateReschedule && (
+        <p className="text-muted mt-4">
+          Faltam menos de 24 horas: o cancelamento não tem reembolso, mas você ainda pode remarcar uma única vez.
+        </p>
+      )}
+      {isUpcoming && booking.lateRescheduledAt && (
+        <p className="text-muted mt-4">
+          Este agendamento já foi remarcado com menos de 24 horas de antecedência: não pode ser remarcado de novo, e o
+          cancelamento não tem reembolso.
+        </p>
       )}
     </>
   );

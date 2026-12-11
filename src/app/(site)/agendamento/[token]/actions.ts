@@ -38,11 +38,12 @@ export async function rescheduleAction(form: FormData) {
   let next = `${base}?aviso=remarcado`;
   try {
     if (!startsAt) throw new SlotUnavailableError();
-    await reschedule(getDb(), { bookingId, startsAt, now: new Date() });
+    const expectLate = form.get('expectLate') === 'sim';
+    await reschedule(getDb(), { bookingId, startsAt, now: new Date(), expectLate });
     after(runPending);
   } catch (error) {
     if (error instanceof SlotUnavailableError) next = `${base}/remarcar?aviso=indisponivel`;
-    else if (error instanceof RescheduleError) next = base;
+    else if (error instanceof RescheduleError) next = error.reason === 'late_changed' ? `${base}/remarcar?aviso=mudou` : base;
     else throw error;
   }
   redirect(next);
